@@ -28,10 +28,17 @@ class InstagramPublisher(BasePublisher):
             and settings.public_media_base_url
         )
 
-    def _build_public_media_url(self, slug: str, file_path: str) -> str:
+    def _build_public_media_url(self, slug: str, file_path: str, force_jpeg: bool = False) -> str:
         base = settings.public_media_base_url.rstrip("/")
-        filename = Path(file_path).name
-        return f"{base}/{quote(slug)}/{quote(filename)}"
+        p = Path(file_path)
+        if force_jpeg and p.suffix.lower() not in (".jpg", ".jpeg"):
+            return f"{base}/{quote(slug)}/ig-jpeg/{quote(p.name)}.jpg"
+        return f"{base}/{quote(slug)}/{quote(p.name)}"
+
+    @staticmethod
+    def _raise_with_meta_detail(res: httpx.Response, step: str) -> None:
+        if res.status_code >= 400:
+            raise RuntimeError(f"Meta API erro em {step} ({res.status_code}): {res.text}")
 
     def publish(self, pub: dict[str, Any], dry_run: bool = False) -> PublishResult:
         fmt = pub.get("format", "reels")
@@ -68,7 +75,9 @@ class InstagramPublisher(BasePublisher):
             )
 
         try:
-            public_url = self._build_public_media_url(slug, media_file)
+            public_url = self._build_public_media_url(
+                slug, media_file, force_jpeg=(fmt == "feed_image")
+            )
             ig_id = settings.instagram_business_account_id
             token = settings.meta_access_token
 
@@ -83,36 +92,39 @@ class InstagramPublisher(BasePublisher):
                 payload["video_url"] = public_url
                 payload["share_to_feed"] = "true"
                 if pub.get("image_path") and Path(pub["image_path"]).exists():
-                    payload["cover_url"] = self._build_public_media_url(slug, pub["image_path"])
+                    payload["cover_url"] = self._build_public_media_url(
+                        slug, pub["image_path"], force_jpeg=True
+                    )
 
             with httpx.Client(timeout=90.0) as client:
                 # 1. Criar container de mídia
                 create_res = client.post(f"{self.base_api}/{ig_id}/media", data=payload)
-                create_res.raise_for_status()
+                self._raise_with_meta_detail(create_res, "create_media")
                 creation_id = create_res.json()["id"]
 
-                # 2. Aguardar processamento (obrigatório para Reels)
-                if fmt != "feed_image":
-                    for _ in range(30):
-                        status_res = client.get(
-                            f"{self.base_api}/{creation_id}",
-                            params={"fields": "status_code,status", "access_token": token},
-                        )
-                        status_res.raise_for_status()
-                        status_data = status_res.json()
-                        code = status_data.get("status_code")
-                        if code == "FINISHED":
-                            break
-                        if code == "ERROR":
-                            raise RuntimeError(f"Erro ao processar Reel no Instagram: {status_data}")
-                        time.sleep(5)
+                # 2. Aguardar processamento (obrigatório para Reels e evita race condition no Feed)
+                max_tries = 15 if fmt == "feed_image" else 36
+                sleep_sec = 2 if fmt == "feed_image" else 5
+                for _ in range(max_tries):
+                    status_res = client.get(
+                        f"{self.base_api}/{creation_id}",
+                        params={"fields": "status_code,status", "access_token": token},
+                    )
+                    self._raise_with_meta_detail(status_res, "check_status")
+                    status_data = status_res.json()
+                    code = status_data.get("status_code")
+                    if code == "FINISHED":
+                        break
+                    if code in ("ERROR", "EXPIRED"):
+                        raise RuntimeError(f"Erro ao processar mídia no Instagram: {status_data}")
+                    time.sleep(sleep_sec)
 
                 # 3. Publicar container
                 pub_res = client.post(
                     f"{self.base_api}/{ig_id}/media_publish",
                     data={"creation_id": creation_id, "access_token": token},
                 )
-                pub_res.raise_for_status()
+                self._raise_with_meta_detail(pub_res, "media_publish")
                 media_id = pub_res.json()["id"]
 
                 # 4. Obter permalink

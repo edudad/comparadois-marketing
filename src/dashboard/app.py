@@ -297,6 +297,33 @@ def api_publish_one(pub_id: int, dry_run: bool | None = Query(default=None)) -> 
     )
 
 
+@app.api_route("/media-bridge/{slug}/ig-jpeg/{filename}.jpg", methods=["GET", "HEAD"])
+def media_bridge_ig_jpeg(slug: str, filename: str):
+    """Converte PNG/WEBP para JPEG em memória para compatibilidade 100% com a API do Instagram."""
+    import io
+    from PIL import Image
+
+    safe_slug = Path(slug).name
+    safe_file = Path(filename).name
+    target = (settings.watch_path / safe_slug / safe_file).resolve()
+    watch_root = settings.watch_path.resolve()
+
+    if not str(target).startswith(str(watch_root)) or not target.is_file():
+        raise HTTPException(status_code=404, detail="Imagem não encontrada.")
+
+    with Image.open(target) as img:
+        rgb = img.convert("RGB")
+        buf = io.BytesIO()
+        rgb.save(buf, format="JPEG", quality=92, optimize=True)
+        jpeg_bytes = buf.getvalue()
+
+    return Response(
+        content=jpeg_bytes,
+        media_type="image/jpeg",
+        headers={"Content-Length": str(len(jpeg_bytes))},
+    )
+
+
 @app.api_route("/media-bridge/{slug}/{filename}", methods=["GET", "HEAD"])
 def media_bridge(slug: str, filename: str):
     """Serve arquivos da pasta prontos_para_publicar para a API do Instagram (via túnel HTTPS)."""
