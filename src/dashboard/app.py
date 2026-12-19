@@ -28,6 +28,7 @@ from src.dashboard.auth import (
 from src.database import db
 from src.intelligence.director import generate_editorial_briefs
 from src.publishers.dispatcher import dispatch_publication
+from src.publishers.tiktok import TikTokPublisher
 from src.scheduler.calendar import build_weekly_calendar_view, rebalance_schedule
 from src.scheduler.engine import agency_scheduler
 from src.watcher.gdrive_sync import gdrive_sync
@@ -134,6 +135,16 @@ def logout():
     resp = RedirectResponse(url="/login", status_code=303)
     resp.delete_cookie(SESSION_COOKIE_NAME)
     return resp
+
+
+@app.get("/auth/tiktok/start")
+def tiktok_oauth_start():
+    """Redireciona para a tela oficial de autorização OAuth 2.0 do TikTok."""
+    scopes = "user.info.basic,video.upload"
+    if settings.tiktok_post_mode.lower() == "direct":
+        scopes = "user.info.basic,video.upload,video.publish"
+    url = TikTokPublisher().build_auth_url(scopes=scopes)
+    return RedirectResponse(url=url, status_code=302)
 
 
 @app.get("/security/2fa", response_class=HTMLResponse)

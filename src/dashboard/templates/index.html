@@ -89,6 +89,11 @@
             {% endif %}
           </div>
           <p class="text-xs text-slate-400 mt-2">{{ info.detail }}</p>
+          {% if name == 'tiktok' %}
+          <a href="/auth/tiktok/start" target="_blank" class="inline-block mt-2.5 px-2.5 py-1 text-[11px] font-semibold rounded-md bg-pink-600 hover:bg-pink-500 text-white transition">
+            Conectar TikTok (OAuth) ↗
+          </a>
+          {% endif %}
         </div>
         {% endfor %}
       </div>

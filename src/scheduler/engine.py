@@ -53,13 +53,14 @@ class AgencyScheduler:
             replace_existing=True,
         )
 
-        # 5. Radar de tendências + geração de pautas (a cada X horas)
-        self.scheduler.add_job(
-            generate_editorial_briefs,
-            trigger=IntervalTrigger(hours=settings.trends_interval_hours),
-            id="trend_radar_briefs",
-            replace_existing=True,
-        )
+        # 5. Radar de tendências + geração de pautas (somente se trends_interval_hours > 0; 0 = manual via botão)
+        if settings.trends_interval_hours > 0:
+            self.scheduler.add_job(
+                generate_editorial_briefs,
+                trigger=IntervalTrigger(hours=settings.trends_interval_hours),
+                id="trend_radar_briefs",
+                replace_existing=True,
+            )
 
         # 6. Relatório executivo diário
         self.scheduler.add_job(

@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     # Agendamento
     publish_slots: str = "12:00,18:30,20:30"
     scan_interval_minutes: int = 15
-    trends_interval_hours: int = 6
+    trends_interval_hours: int = 0
     analytics_report_hour: int = 22
 
     # Redes habilitadas
