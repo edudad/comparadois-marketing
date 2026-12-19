@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import base64
+import math
 import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from fastapi import FastAPI, Form, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -186,7 +188,31 @@ def security_2fa_disable(
 
 
 @app.get("/", response_class=HTMLResponse)
-def dashboard_home(request: Request):
+def dashboard_home(
+    request: Request,
+    page: int = Query(default=1, ge=1),
+    per_page: int = Query(default=5, ge=1, le=100),
+):
+    all_packages = db.list_packages()
+    total_packages = len(all_packages)
+    total_pages = max(1, math.ceil(total_packages / per_page))
+    current_page = min(page, total_pages)
+    start_idx = (current_page - 1) * per_page
+    paged_packages = all_packages[start_idx : start_idx + per_page]
+
+    for pkg in paged_packages:
+        slug_q = quote(pkg["slug"])
+        pkg["video_url"] = (
+            f"/media-bridge/{slug_q}/{quote(Path(pkg['video_path']).name)}"
+            if pkg.get("video_path")
+            else None
+        )
+        pkg["image_url"] = (
+            f"/media-bridge/{slug_q}/{quote(Path(pkg['image_path']).name)}"
+            if pkg.get("image_path")
+            else None
+        )
+
     return templates.TemplateResponse(
         request=request,
         name="index.html",
@@ -197,7 +223,16 @@ def dashboard_home(request: Request):
             "dry_run": settings.dry_run,
             "stats": db.get_summary_stats(),
             "credentials": settings.platform_credentials_status(),
-            "packages": db.list_packages(),
+            "packages": paged_packages,
+            "pagination": {
+                "page": current_page,
+                "per_page": per_page,
+                "total_items": total_packages,
+                "total_pages": total_pages,
+                "has_prev": current_page > 1,
+                "has_next": current_page < total_pages,
+                "per_page_options": [3, 5, 10, 20, 50],
+            },
             "weekly_calendar": build_weekly_calendar_view(days=7),
             "briefs": db.list_editorial_briefs(limit=12),
             "trends": db.get_latest_trends(limit=15),

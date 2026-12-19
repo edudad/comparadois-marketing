@@ -145,25 +145,92 @@
     </section>
 
     <!-- Fila de Publicação -->
-    <section class="bg-slate-900 border border-slate-800 rounded-xl p-5">
-      <div class="flex items-center justify-between mb-4">
-        <h2 class="text-sm font-semibold text-slate-200 uppercase tracking-wider">Fila de Publicação (prontos_para_publicar)</h2>
-        <span class="text-xs text-slate-400">{{ packages|length }} pacotes detectados</span>
+    <section id="fila-publicacao" class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-200 uppercase tracking-wider">Fila de Publicação (prontos_para_publicar)</h2>
+          <span class="text-xs text-slate-400">
+            Mostrando {{ packages|length }} de {{ pagination.total_items }} pacotes · Página {{ pagination.page }} de {{ pagination.total_pages }}
+          </span>
+        </div>
+        <div class="flex flex-wrap items-center gap-3 text-xs">
+          <label class="flex items-center gap-1.5 text-slate-400">
+            Itens por página:
+            <select
+              onchange="changePerPage(this.value)"
+              class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-slate-200 focus:outline-none focus:border-sky-500"
+            >
+              {% for opt in pagination.per_page_options %}
+              <option value="{{ opt }}" {% if opt == pagination.per_page %}selected{% endif %}>{{ opt }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <div class="flex items-center gap-1.5">
+            {% if pagination.has_prev %}
+            <a href="/?page={{ pagination.page - 1 }}&per_page={{ pagination.per_page }}#fila-publicacao" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+              ← Anterior
+            </a>
+            {% else %}
+            <span class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-slate-600 cursor-not-allowed">← Anterior</span>
+            {% endif %}
+            {% if pagination.has_next %}
+            <a href="/?page={{ pagination.page + 1 }}&per_page={{ pagination.per_page }}#fila-publicacao" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+              Próxima →
+            </a>
+            {% else %}
+            <span class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-slate-600 cursor-not-allowed">Próxima →</span>
+            {% endif %}
+          </div>
+        </div>
       </div>
+
       {% if not packages %}
       <p class="text-sm text-slate-400">Nenhum pacote encontrado ainda. Clique em "Escanear Pasta".</p>
       {% else %}
       <div class="space-y-5">
         {% for pkg in packages %}
         <div class="border border-slate-800 rounded-xl p-4 bg-slate-950/60">
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <div>
-              <h3 class="font-bold text-white">{{ pkg.title }}</h3>
-              <p class="text-xs text-slate-400">
-                Pasta: <code>{{ pkg.slug }}</code>
-                {% if pkg.video_duration_sec %} · Vídeo: {{ pkg.video_duration_sec }}s ({{ pkg.video_width }}×{{ pkg.video_height }}){% endif %}
-                · Link: <a href="{{ pkg.official_url }}" target="_blank" class="text-sky-400 hover:underline">{{ pkg.official_url }}</a>
-              </p>
+          <div class="flex flex-wrap items-start justify-between gap-4 mb-3">
+            <div class="flex items-start gap-3.5">
+              {% if pkg.image_url %}
+              <button
+                type="button"
+                onclick="openMediaModal('image', '{{ pkg.image_url }}', '{{ pkg.title|e }}')"
+                class="shrink-0 group relative rounded-lg overflow-hidden border border-slate-700 hover:border-sky-400 transition"
+                title="Clique para ampliar a imagem"
+              >
+                <img src="{{ pkg.image_url }}" alt="{{ pkg.title }}" loading="lazy" class="w-16 h-20 object-cover" />
+                <span class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center text-[10px] font-semibold text-white transition">Ampliar</span>
+              </button>
+              {% endif %}
+              <div>
+                <h3 class="font-bold text-white">{{ pkg.title }}</h3>
+                <p class="text-xs text-slate-400 mt-0.5">
+                  Pasta: <code>{{ pkg.slug }}</code>
+                  {% if pkg.video_duration_sec %} · Vídeo: {{ pkg.video_duration_sec }}s ({{ pkg.video_width }}×{{ pkg.video_height }}){% endif %}
+                  · Link: <a href="{{ pkg.official_url }}" target="_blank" class="text-sky-400 hover:underline">{{ pkg.official_url }}</a>
+                </p>
+                <div class="flex flex-wrap items-center gap-2 mt-2">
+                  {% if pkg.video_url %}
+                  <button
+                    type="button"
+                    onclick="openMediaModal('video', '{{ pkg.video_url }}', '{{ pkg.title|e }}')"
+                    class="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-sky-600/20 hover:bg-sky-600/40 border border-sky-500/40 text-sky-300 transition"
+                  >
+                    ▶ Ver Vídeo
+                  </button>
+                  {% endif %}
+                  {% if pkg.image_url %}
+                  <button
+                    type="button"
+                    onclick="openMediaModal('image', '{{ pkg.image_url }}', '{{ pkg.title|e }}')"
+                    class="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-violet-600/20 hover:bg-violet-600/40 border border-violet-500/40 text-violet-300 transition"
+                  >
+                    🖼️ Ver Imagem
+                  </button>
+                  {% endif %}
+                </div>
+              </div>
             </div>
           </div>
           <div class="overflow-x-auto">
@@ -214,8 +281,38 @@
         </div>
         {% endfor %}
       </div>
+
+      {% if pagination.total_pages > 1 %}
+      <div class="mt-5 pt-4 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span class="text-slate-400">Página {{ pagination.page }} de {{ pagination.total_pages }} ({{ pagination.total_items }} pacotes no total)</span>
+        <div class="flex items-center gap-1.5">
+          {% if pagination.has_prev %}
+          <a href="/?page={{ pagination.page - 1 }}&per_page={{ pagination.per_page }}#fila-publicacao" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200">← Anterior</a>
+          {% endif %}
+          {% for p in range(1, pagination.total_pages + 1) %}
+          <a href="/?page={{ p }}&per_page={{ pagination.per_page }}#fila-publicacao" class="px-2.5 py-1.5 rounded-lg {% if p == pagination.page %}bg-sky-600 text-white font-semibold{% else %}bg-slate-800 hover:bg-slate-700 text-slate-300{% endif %}">{{ p }}</a>
+          {% endfor %}
+          {% if pagination.has_next %}
+          <a href="/?page={{ pagination.page + 1 }}&per_page={{ pagination.per_page }}#fila-publicacao" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200">Próxima →</a>
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}
       {% endif %}
     </section>
+
+    <!-- Modal de Pré-visualização de Vídeo e Imagem -->
+    <div id="mediaModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) closeMediaModal()">
+      <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-2xl w-full p-4 space-y-3 shadow-2xl">
+        <div class="flex items-center justify-between gap-3">
+          <h3 id="mediaModalTitle" class="text-sm font-bold text-white truncate">Pré-visualização</h3>
+          <button type="button" onclick="closeMediaModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300">
+            Fechar ✕
+          </button>
+        </div>
+        <div id="mediaModalBody" class="flex items-center justify-center bg-black rounded-xl overflow-hidden min-h-[260px]"></div>
+      </div>
+    </div>
 
     <!-- Radar de Buscas & Pautas -->
     <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -297,6 +394,41 @@
       showToast(data.success ? ('Sucesso: ' + (data.external_url || 'OK')) : ('Erro: ' + data.error));
       setTimeout(() => location.reload(), 1200);
     }
+    function changePerPage(perPage) {
+      window.location.href = `/?page=1&per_page=${encodeURIComponent(perPage)}#fila-publicacao`;
+    }
+    function openMediaModal(type, url, title) {
+      const modal = document.getElementById('mediaModal');
+      const titleEl = document.getElementById('mediaModalTitle');
+      const bodyEl = document.getElementById('mediaModalBody');
+      titleEl.textContent = title + (type === 'video' ? ' — Vídeo' : ' — Imagem');
+      bodyEl.innerHTML = '';
+      if (type === 'video') {
+        const video = document.createElement('video');
+        video.src = url;
+        video.controls = true;
+        video.autoplay = true;
+        video.playsInline = true;
+        video.className = 'max-h-[75vh] w-auto rounded-lg';
+        bodyEl.appendChild(video);
+      } else {
+        const img = document.createElement('img');
+        img.src = url;
+        img.alt = title;
+        img.className = 'max-h-[75vh] w-auto object-contain rounded-lg';
+        bodyEl.appendChild(img);
+      }
+      modal.classList.remove('hidden');
+    }
+    function closeMediaModal() {
+      const modal = document.getElementById('mediaModal');
+      const bodyEl = document.getElementById('mediaModalBody');
+      bodyEl.innerHTML = '';
+      modal.classList.add('hidden');
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeMediaModal();
+    });
   </script>
 </body>
 </html>
