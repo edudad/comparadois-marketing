@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ agency_name }} — Central de Marketing Autônoma</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans">
+  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-3">
+          <h1 class="text-xl font-bold tracking-tight text-white">{{ agency_name }}</h1>
+          {% if dry_run %}
+          <span class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40">
+            MODO SIMULAÇÃO (DRY_RUN)
+          </span>
+          {% else %}
+          <span class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+            PRODUÇÃO ATIVA
+          </span>
+          {% endif %}
+        </div>
+        <p class="text-xs text-slate-400 mt-1">
+          Destino: <a href="{{ site_url }}" target="_blank" class="text-sky-400 hover:underline">{{ site_url }}</a>
+          · Pasta monitorada: <code class="text-slate-300">{{ watch_dir }}</code>
+        </p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="runAction('/api/scan', 'Escaneando pasta...')" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-sky-600 hover:bg-sky-500 text-white transition">
+          Escanear Pasta
+        </button>
+        <button onclick="runAction('/api/trends/run', 'Rodando radar de tendências...')" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-violet-600 hover:bg-violet-500 text-white transition">
+          Rodar Radar de Buscas
+        </button>
+        <button onclick="runAction('/api/report/run', 'Gerando relatório...')" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-700 hover:bg-slate-600 text-white transition">
+          Gerar Relatório
+        </button>
+        <a href="/security/2fa" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-300 transition">
+          Segurança / 2FA
+        </a>
+        <a href="/logout" class="px-3 py-2 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-rose-900/60 border border-slate-700 text-slate-300 hover:text-rose-200 transition">
+          Sair
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-6 py-6 space-y-8">
+    <div id="toast" class="hidden p-3 rounded-lg bg-slate-800 border border-slate-700 text-sm text-sky-300"></div>
+
+    <!-- KPIs -->
+    <section class="grid grid-cols-2 md:grid-cols-5 gap-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400">Pacotes Prontos</p>
+        <p class="text-2xl font-bold text-white mt-1">{{ stats.packages }}</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400">Agendadas / Fila</p>
+        <p class="text-2xl font-bold text-sky-400 mt-1">{{ stats.scheduled_total }}</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400">Publicadas</p>
+        <p class="text-2xl font-bold text-emerald-400 mt-1">{{ stats.published_total }}</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400">Simulações (Dry-Run)</p>
+        <p class="text-2xl font-bold text-amber-400 mt-1">{{ stats.dry_run_total }}</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400">Pautas Geradas</p>
+        <p class="text-2xl font-bold text-violet-400 mt-1">{{ stats.editorial_briefs }}</p>
+      </div>
+    </section>
+
+    <!-- Status das Integrações -->
+    <section class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+      <h2 class="text-sm font-semibold text-slate-200 uppercase tracking-wider mb-4">Conexões das Redes Sociais & IA</h2>
+      <div class="grid grid-cols-1 md:grid-cols-5 gap-3">
+        {% for name, info in credentials.items() %}
+        <div class="p-3 rounded-lg bg-slate-950 border border-slate-800">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-sm uppercase">{{ name }}</span>
+            {% if info.configured %}
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+            {% else %}
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+            {% endif %}
+          </div>
+          <p class="text-xs text-slate-400 mt-2">{{ info.detail }}</p>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <!-- Cronograma Semanal Dinâmico -->
+    <section class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-200 uppercase tracking-wider">Cronograma Semanal (7 Dias)</h2>
+          <p class="text-xs text-slate-400 mt-0.5">1 conteúdo por dia garantido na semana; acima de 7 conteúdos, distribui automaticamente em horários adicionais.</p>
+        </div>
+        <button onclick="runAction('/api/schedule/rebalance', 'Rebalanceando cronograma semanal...')" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition">
+          Rebalancear Semana
+        </button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3">
+        {% for day in weekly_calendar %}
+        <div class="p-3 rounded-lg border {% if day.is_today %}bg-sky-950/30 border-sky-500/50{% else %}bg-slate-950 border-slate-800{% endif %} min-h-[120px] flex flex-col">
+          <div class="flex items-center justify-between mb-2 pb-1.5 border-b border-slate-800/80">
+            <span class="text-xs font-bold {% if day.is_today %}text-sky-300{% else %}text-slate-200{% endif %}">
+              {{ day.weekday }} · {{ day.date_label }}
+            </span>
+            {% if day.is_today %}
+            <span class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 font-semibold">HOJE</span>
+            {% endif %}
+          </div>
+          {% if not day.entries %}
+          <p class="text-[11px] text-slate-500 italic my-auto">Dia livre (aguardando vídeo)</p>
+          {% else %}
+          <div class="space-y-2">
+            {% for item in day.entries %}
+            <div class="p-2 rounded bg-slate-900 border border-slate-800">
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-[11px] font-mono text-amber-300">{{ item.time }}</span>
+                <span class="text-[10px] px-1.5 rounded {% if item.state == 'published' %}bg-emerald-500/20 text-emerald-300{% else %}bg-sky-500/20 text-sky-300{% endif %}">
+                  {{ item.state }}
+                </span>
+              </div>
+              <p class="text-xs font-medium text-white mt-1 line-clamp-2" title="{{ item.title }}">{{ item.title }}</p>
+              <p class="text-[10px] text-slate-400 mt-1 uppercase">{{ item.platforms|join(' · ') }}</p>
+            </div>
+            {% endfor %}
+          </div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <!-- Fila de Publicação -->
+    <section class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-sm font-semibold text-slate-200 uppercase tracking-wider">Fila de Publicação (prontos_para_publicar)</h2>
+        <span class="text-xs text-slate-400">{{ packages|length }} pacotes detectados</span>
+      </div>
+      {% if not packages %}
+      <p class="text-sm text-slate-400">Nenhum pacote encontrado ainda. Clique em "Escanear Pasta".</p>
+      {% else %}
+      <div class="space-y-5">
+        {% for pkg in packages %}
+        <div class="border border-slate-800 rounded-xl p-4 bg-slate-950/60">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 class="font-bold text-white">{{ pkg.title }}</h3>
+              <p class="text-xs text-slate-400">
+                Pasta: <code>{{ pkg.slug }}</code>
+                {% if pkg.video_duration_sec %} · Vídeo: {{ pkg.video_duration_sec }}s ({{ pkg.video_width }}×{{ pkg.video_height }}){% endif %}
+                · Link: <a href="{{ pkg.official_url }}" target="_blank" class="text-sky-400 hover:underline">{{ pkg.official_url }}</a>
+              </p>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left">
+              <thead class="text-slate-400 border-b border-slate-800">
+                <tr>
+                  <th class="py-2 pr-3">Rede</th>
+                  <th class="py-2 pr-3">Formato</th>
+                  <th class="py-2 pr-3">Status</th>
+                  <th class="py-2 pr-3">Agendado para</th>
+                  <th class="py-2 pr-3">Ações</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/70">
+                {% for pub in pkg.publications %}
+                <tr>
+                  <td class="py-2 pr-3 font-semibold uppercase text-slate-200">{{ pub.platform }}</td>
+                  <td class="py-2 pr-3 text-slate-300">{{ pub.format }}</td>
+                  <td class="py-2 pr-3">
+                    <span class="px-2 py-0.5 rounded-full font-medium
+                      {% if pub.status == 'published' %}bg-emerald-500/20 text-emerald-300
+                      {% elif pub.status == 'dry_run' %}bg-amber-500/20 text-amber-300
+                      {% elif pub.status == 'failed' %}bg-rose-500/20 text-rose-300
+                      {% else %}bg-sky-500/20 text-sky-300{% endif %}">
+                      {{ pub.status }}
+                    </span>
+                    {% if pub.status == 'published' and pub.external_url %}
+                    <a href="{{ pub.external_url }}" target="_blank" class="ml-1.5 text-[11px] text-sky-400 hover:underline">Abrir ↗</a>
+                    {% endif %}
+                    {% if pub.error_message %}
+                    <p class="text-[11px] text-rose-400 mt-1">{{ pub.error_message[:120] }}</p>
+                    {% endif %}
+                  </td>
+                  <td class="py-2 pr-3 text-slate-400">{{ pub.scheduled_at or '-' }}</td>
+                  <td class="py-2 pr-3 flex gap-2">
+                    <button onclick="publishNow({{ pub.id }}, true)" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-amber-300">
+                      Simular
+                    </button>
+                    <button onclick="publishNow({{ pub.id }}, false)" class="px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-600 text-white">
+                      Publicar Real
+                    </button>
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </section>
+
+    <!-- Radar de Buscas & Pautas -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+        <h2 class="text-sm font-semibold text-slate-200 uppercase tracking-wider mb-4">Pautas Prioritárias (Próximos Vídeos)</h2>
+        {% if not briefs %}
+        <p class="text-sm text-slate-400">Clique em "Rodar Radar de Buscas" para descobrir o que o público está pesquisando no Brasil.</p>
+        {% else %}
+        <div class="space-y-3">
+          {% for b in briefs %}
+          <div class="p-3.5 rounded-lg bg-slate-950 border border-slate-800">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="font-semibold text-sm text-white">{{ b.title }}</h3>
+              <span class="px-2 py-0.5 text-xs rounded bg-violet-500/20 text-violet-300 font-semibold shrink-0">
+                Score {{ b.priority_score }}
+              </span>
+            </div>
+            <p class="text-[11px] text-emerald-300 font-medium mt-0.5">{{ b.topic_type }}</p>
+            <p class="text-xs text-sky-300 mt-1">Hook: {{ b.hook }}</p>
+            <p class="text-xs text-slate-400 mt-1">{{ b.angle }}</p>
+            <p class="text-[11px] text-slate-500 mt-1.5">{{ b.suggested_hashtags }}</p>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-6">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-200 uppercase tracking-wider mb-3">Agenda Autônoma (Jobs)</h2>
+          <div class="space-y-2 text-xs">
+            {% for j in jobs %}
+            <div class="flex justify-between p-2 rounded bg-slate-950 border border-slate-800">
+              <span class="font-mono text-sky-300">{{ j.id }}</span>
+              <span class="text-slate-400">Próx.: {{ j.next_run }}</span>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div>
+          <h2 class="text-sm font-semibold text-slate-200 uppercase tracking-wider mb-3">Logs Recentes da Agência</h2>
+          <div class="space-y-1.5 max-h-80 overflow-y-auto text-xs font-mono">
+            {% for l in logs %}
+            <div class="p-2 rounded bg-slate-950 border border-slate-800/80">
+              <span class="text-slate-500">{{ l.created_at }}</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px]
+                {% if l.level == 'ERROR' %}bg-rose-500/20 text-rose-300
+                {% elif l.level == 'WARNING' %}bg-amber-500/20 text-amber-300
+                {% else %}bg-slate-800 text-sky-300{% endif %}">
+                {{ l.component }}
+              </span>
+              <span class="text-slate-200">{{ l.message }}</span>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+    async function runAction(url, label) {
+      showToast(label);
+      const res = await fetch(url, { method: 'POST' });
+      const data = await res.json();
+      showToast('Concluído: ' + JSON.stringify(data));
+      setTimeout(() => location.reload(), 900);
+    }
+    async function publishNow(pubId, dryRun) {
+      showToast((dryRun ? 'Simulando' : 'Publicando') + ' item #' + pubId + '...');
+      const res = await fetch(`/api/publications/${pubId}/publish?dry_run=${dryRun}`, { method: 'POST' });
+      const data = await res.json();
+      showToast(data.success ? ('Sucesso: ' + (data.external_url || 'OK')) : ('Erro: ' + data.error));
+      setTimeout(() => location.reload(), 1200);
+    }
+  </script>
+</body>
+</html>

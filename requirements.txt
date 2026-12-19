@@ -1,0 +1,39 @@
+# Core Web & API
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+jinja2>=3.1.4
+python-multipart>=0.0.12
+
+# Configuration & Data
+pydantic>=2.9.0
+pydantic-settings>=2.6.0
+python-dotenv>=1.0.1
+httpx>=0.27.2
+tenacity>=9.0.0
+
+# Autonomous Scheduling & File Watching
+apscheduler>=3.10.4
+watchdog>=6.0.0
+
+# CLI & Formatting
+typer>=0.13.0
+rich>=13.9.0
+
+# Social Media Official SDKs
+google-api-python-client>=2.150.0
+google-auth-oauthlib>=1.2.1
+google-auth-httplib2>=0.2.0
+
+# Market Intelligence & Trend Radar
+feedparser>=6.0.11
+beautifulsoup4>=4.12.3
+pytrends>=4.9.2
+
+# Optional AI Editorial Director (Gemini)
+google-genai>=1.0.0
+
+# Media, Auth 2FA & Testing
+Pillow>=11.0.0
+pyotp>=2.9.0
+qrcode>=8.0
+pytest>=8.3.3
