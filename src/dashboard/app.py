@@ -297,7 +297,7 @@ def api_publish_one(pub_id: int, dry_run: bool | None = Query(default=None)) -> 
     )
 
 
-@app.get("/media-bridge/{slug}/{filename}")
+@app.api_route("/media-bridge/{slug}/{filename}", methods=["GET", "HEAD"])
 def media_bridge(slug: str, filename: str):
     """Serve arquivos da pasta prontos_para_publicar para a API do Instagram (via túnel HTTPS)."""
     safe_slug = Path(slug).name
