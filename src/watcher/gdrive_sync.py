@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import io
 from pathlib import Path
 from typing import Any
@@ -63,12 +64,20 @@ class GoogleDriveSync:
             service.files()
             .list(
                 q=q,
-                fields="files(id, name, mimeType, size, modifiedTime)",
+                fields="files(id, name, mimeType, size, modifiedTime, md5Checksum)",
                 pageSize=100,
             )
             .execute()
         )
         return res.get("files", [])
+
+    @staticmethod
+    def _local_md5(path: Path) -> str:
+        h = hashlib.md5()
+        with open(path, "rb") as fh:
+            for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+                h.update(chunk)
+        return h.hexdigest()
 
     def _download_file(self, service, file_id: str, dest_path: Path) -> None:
         dest_path.parent.mkdir(parents=True, exist_ok=True)
@@ -111,12 +120,25 @@ class GoogleDriveSync:
                 if not remote_files:
                     continue
 
-                # Verifica se todos os arquivos já existem localmente com o mesmo tamanho
-                missing_or_changed = []
+                # Mantém apenas a versão mais recente caso o Drive tenha arquivos duplicados com o mesmo nome
+                latest_by_name: dict[str, dict[str, Any]] = {}
                 for rf in remote_files:
-                    local_file = target_folder / Path(rf["name"]).name
+                    name = Path(rf["name"]).name
+                    prev = latest_by_name.get(name)
+                    if prev is None or (rf.get("modifiedTime") or "") > (prev.get("modifiedTime") or ""):
+                        latest_by_name[name] = rf
+
+                # Verifica se algum arquivo falta ou mudou (tamanho ou MD5)
+                missing_or_changed = []
+                for name, rf in latest_by_name.items():
+                    local_file = target_folder / name
                     remote_size = int(rf.get("size") or 0)
-                    if not local_file.exists() or (remote_size and local_file.stat().st_size != remote_size):
+                    remote_md5 = (rf.get("md5Checksum") or "").lower()
+                    if not local_file.exists():
+                        missing_or_changed.append((rf, local_file))
+                    elif remote_size and local_file.stat().st_size != remote_size:
+                        missing_or_changed.append((rf, local_file))
+                    elif remote_md5 and self._local_md5(local_file) != remote_md5:
                         missing_or_changed.append((rf, local_file))
 
                 if not missing_or_changed:

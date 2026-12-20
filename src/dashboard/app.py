@@ -202,13 +202,14 @@ def dashboard_home(
 
     for pkg in paged_packages:
         slug_q = quote(pkg["slug"])
+        v_hash = quote(pkg.get("content_hash") or "")
         pkg["video_url"] = (
-            f"/media-bridge/{slug_q}/{quote(Path(pkg['video_path']).name)}"
+            f"/media-bridge/{slug_q}/{quote(Path(pkg['video_path']).name)}?v={v_hash}"
             if pkg.get("video_path")
             else None
         )
         pkg["image_url"] = (
-            f"/media-bridge/{slug_q}/{quote(Path(pkg['image_path']).name)}"
+            f"/media-bridge/{slug_q}/{quote(Path(pkg['image_path']).name)}?v={v_hash}"
             if pkg.get("image_path")
             else None
         )
@@ -320,13 +321,16 @@ def media_bridge_ig_jpeg(slug: str, filename: str):
     return Response(
         content=jpeg_bytes,
         media_type="image/jpeg",
-        headers={"Content-Length": str(len(jpeg_bytes))},
+        headers={
+            "Content-Length": str(len(jpeg_bytes)),
+            "Cache-Control": "no-cache",
+        },
     )
 
 
 @app.api_route("/media-bridge/{slug}/{filename}", methods=["GET", "HEAD"])
 def media_bridge(slug: str, filename: str):
-    """Serve arquivos da pasta prontos_para_publicar para a API do Instagram (via túnel HTTPS)."""
+    """Serve arquivos da pasta prontos_para_publicar para preview e APIs."""
     safe_slug = Path(slug).name
     safe_file = Path(filename).name
     target = (settings.watch_path / safe_slug / safe_file).resolve()
@@ -334,4 +338,4 @@ def media_bridge(slug: str, filename: str):
 
     if not str(target).startswith(str(watch_root)) or not target.is_file():
         raise HTTPException(status_code=404, detail="Arquivo de mídia não encontrado.")
-    return FileResponse(path=target)
+    return FileResponse(path=target, headers={"Cache-Control": "no-cache"})
