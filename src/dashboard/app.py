@@ -200,6 +200,15 @@ def dashboard_home(
     start_idx = (current_page - 1) * per_page
     paged_packages = all_packages[start_idx : start_idx + per_page]
 
+    slug_to_page = {
+        pkg["slug"]: (idx // per_page) + 1
+        for idx, pkg in enumerate(all_packages)
+    }
+    weekly_calendar = build_weekly_calendar_view(days=7)
+    for day in weekly_calendar:
+        for entry in day["entries"]:
+            entry["target_page"] = slug_to_page.get(entry["slug"], 1)
+
     for pkg in paged_packages:
         slug_q = quote(pkg["slug"])
         v_hash = quote(pkg.get("content_hash") or "")
@@ -234,7 +243,7 @@ def dashboard_home(
                 "has_next": current_page < total_pages,
                 "per_page_options": [3, 5, 10, 20, 50],
             },
-            "weekly_calendar": build_weekly_calendar_view(days=7),
+            "weekly_calendar": weekly_calendar,
             "briefs": db.list_editorial_briefs(limit=12),
             "trends": db.get_latest_trends(limit=15),
             "logs": db.get_recent_logs(limit=20),

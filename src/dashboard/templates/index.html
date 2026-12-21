@@ -126,16 +126,21 @@
           {% else %}
           <div class="space-y-2">
             {% for item in day.entries %}
-            <div class="p-2 rounded bg-slate-900 border border-slate-800">
+            <a
+              href="/?page={{ item.target_page }}&per_page={{ pagination.per_page }}#pkg-{{ item.slug }}"
+              onclick="return jumpToPackage(event, '{{ item.slug }}', {{ item.target_page }})"
+              class="block p-2 rounded bg-slate-900 border border-slate-800 hover:border-sky-400 hover:bg-slate-800/80 transition cursor-pointer"
+              title="Ir para {{ item.title }} na fila de publicação"
+            >
               <div class="flex items-center justify-between gap-1">
                 <span class="text-[11px] font-mono text-amber-300">{{ item.time }}</span>
                 <span class="text-[10px] px-1.5 rounded {% if item.state == 'published' %}bg-emerald-500/20 text-emerald-300{% else %}bg-sky-500/20 text-sky-300{% endif %}">
                   {{ item.state }}
                 </span>
               </div>
-              <p class="text-xs font-medium text-white mt-1 line-clamp-2" title="{{ item.title }}">{{ item.title }}</p>
+              <p class="text-xs font-medium text-white mt-1 line-clamp-2">{{ item.title }}</p>
               <p class="text-[10px] text-slate-400 mt-1 uppercase">{{ item.platforms|join(' · ') }}</p>
-            </div>
+            </a>
             {% endfor %}
           </div>
           {% endif %}
@@ -189,7 +194,7 @@
       {% else %}
       <div class="space-y-5">
         {% for pkg in packages %}
-        <div class="border border-slate-800 rounded-xl p-4 bg-slate-950/60">
+        <div id="pkg-{{ pkg.slug }}" class="border border-slate-800 rounded-xl p-4 bg-slate-950/60 scroll-mt-24 transition-all duration-300">
           <div class="flex flex-wrap items-start justify-between gap-4 mb-3">
             <div class="flex items-start gap-3.5">
               {% if pkg.image_url %}
@@ -397,6 +402,29 @@
     function changePerPage(perPage) {
       window.location.href = `/?page=1&per_page=${encodeURIComponent(perPage)}#fila-publicacao`;
     }
+    function highlightPackage(slug) {
+      const el = document.getElementById('pkg-' + slug);
+      if (!el) return false;
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.classList.add('ring-2', 'ring-sky-400', 'border-sky-400', 'bg-sky-950/30');
+      setTimeout(() => {
+        el.classList.remove('ring-2', 'ring-sky-400', 'border-sky-400', 'bg-sky-950/30');
+      }, 2600);
+      return true;
+    }
+    function jumpToPackage(event, slug, targetPage) {
+      if (targetPage === {{ pagination.page }} && highlightPackage(slug)) {
+        event.preventDefault();
+        history.replaceState(null, '', '#pkg-' + slug);
+        return false;
+      }
+      return true;
+    }
+    window.addEventListener('DOMContentLoaded', () => {
+      if (window.location.hash && window.location.hash.startsWith('#pkg-')) {
+        highlightPackage(window.location.hash.slice(5));
+      }
+    });
     function openMediaModal(type, url, title) {
       const modal = document.getElementById('mediaModal');
       const titleEl = document.getElementById('mediaModalTitle');
