@@ -234,10 +234,67 @@
                     🖼️ Ver Imagem
                   </button>
                   {% endif %}
+                  {% if pkg.metadata.platforms and pkg.metadata.platforms.tiktok and pkg.metadata.platforms.tiktok.caption %}
+                  <button
+                    type="button"
+                    onclick="copyCaptionById('tiktok-cap-{{ pkg.id }}', this)"
+                    class="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-pink-600/20 hover:bg-pink-600/40 border border-pink-500/40 text-pink-200 transition"
+                  >
+                    📋 Copiar Legenda TikTok
+                  </button>
+                  {% endif %}
                 </div>
               </div>
             </div>
           </div>
+
+          {% if pkg.metadata.platforms and pkg.metadata.platforms.tiktok and pkg.metadata.platforms.tiktok.caption %}
+          <details class="mb-3 rounded-lg bg-slate-900/90 border border-slate-800">
+            <summary class="px-3 py-2 text-xs font-semibold text-pink-300 cursor-pointer select-none flex items-center justify-between">
+              <span>📝 Descrição e Hashtags para TikTok (e outras redes) — clique para ver ou editar antes de copiar</span>
+            </summary>
+            <div class="px-3 pb-3 pt-1 space-y-3">
+              <div>
+                <div class="flex items-center justify-between mb-1">
+                  <span class="text-[11px] font-semibold uppercase text-pink-300">TikTok (Legenda + Hashtags)</span>
+                  <button
+                    type="button"
+                    onclick="copyCaptionById('tiktok-cap-{{ pkg.id }}', this)"
+                    class="px-2.5 py-1 text-[11px] font-semibold rounded bg-pink-600 hover:bg-pink-500 text-white transition"
+                  >
+                    Copiar TikTok
+                  </button>
+                </div>
+                <textarea
+                  id="tiktok-cap-{{ pkg.id }}"
+                  rows="5"
+                  readonly
+                  class="w-full p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-200 font-sans leading-relaxed focus:outline-none focus:border-pink-500"
+                >{{ pkg.metadata.platforms.tiktok.caption }}</textarea>
+              </div>
+              {% if pkg.metadata.platforms.instagram and pkg.metadata.platforms.instagram.caption %}
+              <div>
+                <div class="flex items-center justify-between mb-1">
+                  <span class="text-[11px] font-semibold uppercase text-violet-300">Instagram</span>
+                  <button
+                    type="button"
+                    onclick="copyCaptionById('ig-cap-{{ pkg.id }}', this)"
+                    class="px-2 py-0.5 text-[11px] font-semibold rounded bg-slate-800 hover:bg-slate-700 text-slate-200 transition"
+                  >
+                    Copiar
+                  </button>
+                </div>
+                <textarea
+                  id="ig-cap-{{ pkg.id }}"
+                  rows="3"
+                  readonly
+                  class="w-full p-2 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-300 font-sans leading-relaxed"
+                >{{ pkg.metadata.platforms.instagram.caption }}</textarea>
+              </div>
+              {% endif %}
+            </div>
+          </details>
+          {% endif %}
           <div class="overflow-x-auto">
             <table class="w-full text-xs text-left">
               <thead class="text-slate-400 border-b border-slate-800">
@@ -453,6 +510,25 @@
       const bodyEl = document.getElementById('mediaModalBody');
       bodyEl.innerHTML = '';
       modal.classList.add('hidden');
+    }
+    async function copyCaptionById(textareaId, btn) {
+      const el = document.getElementById(textareaId);
+      if (!el) return;
+      const text = el.value;
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch (err) {
+        el.removeAttribute('readonly');
+        el.select();
+        document.execCommand('copy');
+        el.setAttribute('readonly', 'readonly');
+      }
+      if (btn) {
+        const original = btn.textContent;
+        btn.textContent = '✓ Copiado!';
+        setTimeout(() => { btn.textContent = original; }, 1800);
+      }
+      showToast('Legenda e hashtags copiadas! Agora é só colar no TikTok.');
     }
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') closeMediaModal();
