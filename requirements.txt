@@ -32,8 +32,9 @@ pytrends>=4.9.2
 # Optional AI Editorial Director (Gemini)
 google-genai>=1.0.0
 
-# Media, Auth 2FA & Testing
+# Media, Auth 2FA, Site DB & Testing
 Pillow>=11.0.0
 pyotp>=2.9.0
 qrcode>=8.0
+psycopg[binary]>=3.2.0
 pytest>=8.3.3

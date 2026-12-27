@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     gdrive_watch_folder_id: str = ""
     gdrive_pautas_folder_id: str = ""
 
+    # Banco PostgreSQL do site ComparaDois (para atualizar youtube_url nos artigos)
+    site_database_url: str = ""
+
     # Agendamento
     publish_slots: str = "12:00,18:30,20:30"
     scan_interval_minutes: int = 15

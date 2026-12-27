@@ -142,9 +142,17 @@ def parse_publication_markdown(md_path: Path, slug: str, is_long: bool = False) 
     title_match = re.search(r"^#\s+(?:Pacote de Publicação\s*[—–-]\s*)?(.+)$", raw, re.MULTILINE)
     title = title_match.group(1).strip() if title_match else slug.replace("-", " ").title()
 
-    # Link oficial do comparativo/ficha
+    # Link oficial do comparativo/ficha/artigo
     url_match = re.search(r"https?://(?:www\.)?comparadois\.com\.br[^\s\)\]]*", raw)
     official_url = url_match.group(0).rstrip(".,;") if url_match else settings.site_url
+
+    # Link do artigo no site (ex.: https://comparadois.com.br/artigos/<slug>)
+    article_match = re.search(
+        r"https?://(?:www\.)?comparadois\.com\.br/artigos/([a-zA-Z0-9_-]+)",
+        raw,
+    )
+    article_url = article_match.group(0).rstrip(".,;") if article_match else None
+    article_slug = article_match.group(1) if article_match else None
 
     tiktok_caption = ""
     yt_title = ""
@@ -204,6 +212,8 @@ def parse_publication_markdown(md_path: Path, slug: str, is_long: bool = False) 
         "title": title,
         "content_type": "youtube_long" if is_long else "short",
         "official_url": official_url,
+        "article_url": article_url,
+        "article_slug": article_slug,
         "hashtags": hashtags,
         "platforms": {
             "youtube": {

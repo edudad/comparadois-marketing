@@ -194,6 +194,33 @@ Análise completa lado a lado no ComparaDois!
     assert res.raw["thumbnail"] == pkg["image_path"]
 
 
+def test_article_slug_extraction(tmp_path: Path):
+    from src.integrations.site_articles import extract_article_slug
+
+    assert (
+        extract_article_slug("https://comparadois.com.br/artigos/melhores-celulares-custo-beneficio")
+        == "melhores-celulares-custo-beneficio"
+    )
+    assert (
+        extract_article_slug("https://www.comparadois.com.br/artigos/melhores-air-fryers-custo-beneficio/")
+        == "melhores-air-fryers-custo-beneficio"
+    )
+    assert extract_article_slug("https://comparadois.com.br/celular/iphone-17") is None
+
+    d = tmp_path / "video-artigo-notebooks"
+    d.mkdir()
+    (d / "video_longo_notebooks.mp4").write_bytes(b"mp4")
+    (d / "publicacao_redes.md").write_text(
+        "# Pacote — Melhores Notebooks\n- **Tipo:** youtube_long\n"
+        "- **Link do artigo:** https://comparadois.com.br/artigos/melhores-notebooks-custo-beneficio\n",
+        encoding="utf-8",
+    )
+    pkg = parse_content_folder(d)
+    assert pkg is not None
+    assert pkg["metadata"]["article_slug"] == "melhores-notebooks-custo-beneficio"
+    assert pkg["metadata"]["content_type"] == "youtube_long"
+
+
 def test_dashboard_api():
     from src.config import settings
     from src.dashboard.app import app

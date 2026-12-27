@@ -62,7 +62,7 @@ A agência agora aceita **dois modelos** dentro da mesma pasta `produtos_para_pu
   - **Tipo:** youtube_long
   - **Vídeo:** `video_longo_<slug>.mp4` (`1920×1080`, `<duração>`)
   - **Thumbnail YouTube (16:9):** `thumbnail.png` (`1280×720`)
-  - **Link oficial do comparativo:** https://comparadois.com.br/<categoria>/<slug-no-site>
+  - **Link do artigo:** https://comparadois.com.br/artigos/<slug-do-artigo>
 
   ---
 
@@ -72,9 +72,9 @@ A agência agora aceita **dois modelos** dentro da mesma pasta `produtos_para_pu
   <Título completo otimizado para busca no YouTube (até 100 caracteres)>
   ```
 
-  **Descrição (com capítulos/timestamps e link limpo do ComparaDois):**
+  **Descrição (com capítulos/timestamps e link limpo do artigo no ComparaDois):**
   ```text
-  <Introdução objetiva com palavras-chave do comparativo>
+  <Introdução objetiva com palavras-chave do artigo>
 
   ⏱️ Capítulos:
   00:00 Introdução
@@ -83,14 +83,15 @@ A agência agora aceita **dois modelos** dentro da mesma pasta `produtos_para_pu
   05:30 Câmeras / Destaques
   07:40 Veredito e Custo-Benefício
 
-  🔗 Veja o comparativo completo e preços atualizados:
-  https://comparadois.com.br/<categoria>/<slug-no-site>
+  🔗 Leia o artigo completo e compare os preços atualizados:
+  https://comparadois.com.br/artigos/<slug-do-artigo>
 
   💬 Comenta qual modelo você escolheria!
 
   #tag1 #tag2 #comparativo #custobeneficio #comparadois
   ```
   ```
+- **Integração automática com o site:** sempre que o vídeo longo tiver o `- **Link do artigo:** https://comparadois.com.br/artigos/<slug-do-artigo>`, assim que a agência publicar o vídeo no YouTube, ela **atualiza automaticamente** a coluna `youtube_url` daquele artigo no banco de dados do ComparaDois para o player aparecer embutido no artigo!
 
 ---
 

@@ -4,6 +4,7 @@ from typing import Any
 
 from src.config import settings
 from src.database import db
+from src.integrations.site_articles import update_article_youtube_url
 from src.publishers.base import BasePublisher, PublishResult
 from src.publishers.facebook import FacebookPublisher
 from src.publishers.instagram import InstagramPublisher
@@ -50,6 +51,15 @@ def dispatch_publication(pub_id: int, force_dry_run: bool | None = None) -> Publ
             f"[{platform.upper()}] {pub['slug']} ({pub['format']}) -> {final_status}",
             details={"url": result.external_url, "id": result.external_id},
         )
+        # Se publicou vídeo real no YouTube e o pacote referencia um artigo do site, atualiza youtube_url no banco do site
+        if platform == "youtube" and not result.is_dry_run and result.external_url:
+            article_ref = (
+                pub.get("metadata", {}).get("article_slug")
+                or pub.get("metadata", {}).get("article_url")
+                or pub.get("official_url")
+            )
+            if article_ref and ("/artigos/" in str(article_ref) or pub.get("metadata", {}).get("article_slug")):
+                update_article_youtube_url(str(article_ref), result.external_url)
     else:
         db.update_publication_status(
             pub_id,
