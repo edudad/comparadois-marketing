@@ -111,8 +111,30 @@ def _generate_facebook_copy(
     return cleaned
 
 
-def parse_publication_markdown(md_path: Path, slug: str) -> dict[str, Any]:
-    """Faz parsing do arquivo publicacao_redes.md."""
+def _is_long_video(
+    video_file: Path | None,
+    video_meta: dict[str, Any],
+    md_raw: str = "",
+) -> bool:
+    """Detecta automaticamente se o pacote é um vídeo longo exclusivo para YouTube (16:9 ou >65s)."""
+    if re.search(r"^\s*-\s*\*\*Tipo:\*\*\s*(youtube_long|video_longo|v[ií]deo longo)", md_raw, re.MULTILINE | re.IGNORECASE):
+        return True
+    if video_file:
+        low_name = video_file.name.lower()
+        if any(tok in low_name for tok in ("video_longo", "youtube_long", "video_youtube")):
+            return True
+    width = video_meta.get("width")
+    height = video_meta.get("height")
+    duration = video_meta.get("duration_sec") or 0.0
+    if width and height and width > height:
+        return True
+    if duration > 65.0:
+        return True
+    return False
+
+
+def parse_publication_markdown(md_path: Path, slug: str, is_long: bool = False) -> dict[str, Any]:
+    """Faz parsing do arquivo publicacao_redes.md (suporta Shorts multi-redes e Vídeo Longo YouTube)."""
     raw = md_path.read_text(encoding="utf-8", errors="replace")
     sections = _split_markdown_sections(raw)
 
@@ -147,7 +169,7 @@ def parse_publication_markdown(md_path: Path, slug: str) -> dict[str, Any]:
 
     # Fallbacks inteligentes caso alguma seção esteja ausente
     if not yt_title:
-        yt_title = f"{title[:58]} #shorts"
+        yt_title = title[:100] if is_long else f"{title[:58]} #shorts"
     if not yt_description:
         yt_description = ig_caption or tiktok_caption or f"Confira no Comparadois: {official_url}"
     if not tiktok_caption:
@@ -155,7 +177,8 @@ def parse_publication_markdown(md_path: Path, slug: str) -> dict[str, Any]:
     if not ig_caption:
         ig_caption = tiktok_caption or yt_description
 
-    yt_utm = build_utm_url(official_url, "youtube", slug, "shorts")
+    yt_content_tag = "long_video" if is_long else "shorts"
+    yt_utm = build_utm_url(official_url, "youtube", slug, yt_content_tag)
     ig_utm = build_utm_url(official_url, "instagram", slug, "reels")
     fb_utm = build_utm_url(official_url, "facebook", slug, "reels")
     tt_utm = build_utm_url(official_url, "tiktok", slug, "video")
@@ -179,6 +202,7 @@ def parse_publication_markdown(md_path: Path, slug: str) -> dict[str, Any]:
 
     return {
         "title": title,
+        "content_type": "youtube_long" if is_long else "short",
         "official_url": official_url,
         "hashtags": hashtags,
         "platforms": {
@@ -222,9 +246,11 @@ def parse_content_folder(folder: Path) -> dict[str, Any] | None:
         (f for f in sorted(files) if f.is_file() and f.suffix.lower() in VIDEO_EXTENSIONS),
         None,
     )
+    # Prioriza thumbnail/capa explícita se existir (para vídeo longo), senão pega qualquer imagem
+    image_candidates = [f for f in sorted(files) if f.is_file() and f.suffix.lower() in IMAGE_EXTENSIONS]
     image_file = next(
-        (f for f in sorted(files) if f.is_file() and f.suffix.lower() in IMAGE_EXTENSIONS),
-        None,
+        (f for f in image_candidates if any(k in f.name.lower() for k in ("thumb", "capa", "youtube"))),
+        image_candidates[0] if image_candidates else None,
     )
     md_file = next(
         (f for f in sorted(files) if f.is_file() and f.suffix.lower() == ".md"),
@@ -235,26 +261,29 @@ def parse_content_folder(folder: Path) -> dict[str, Any] | None:
     if not video_file and not image_file:
         return None
 
+    video_meta = probe_video_metadata(video_file) if video_file else {}
+    md_raw = md_file.read_text(encoding="utf-8", errors="replace") if md_file else ""
+    is_long = _is_long_video(video_file, video_meta, md_raw)
+
     if md_file:
-        parsed = parse_publication_markdown(md_file, slug)
+        parsed = parse_publication_markdown(md_file, slug, is_long=is_long)
     else:
         default_title = slug.replace("-", " ").replace("_", " ").title()
         parsed = {
             "title": default_title,
+            "content_type": "youtube_long" if is_long else "short",
             "official_url": settings.site_url,
             "hashtags": ["comparadois", "tecnologia"],
             "platforms": {
                 p: {
                     "title": default_title,
-                    "caption": f"{default_title}\n\nCompare em {build_utm_url(settings.site_url, p, slug)}",
-                    "utm_url": build_utm_url(settings.site_url, p, slug),
+                    "caption": f"{default_title}\n\nCompare em {build_utm_url(settings.site_url, p, slug, 'long_video' if is_long else 'reels')}",
+                    "utm_url": build_utm_url(settings.site_url, p, slug, "long_video" if is_long else "reels"),
                     "tags": ["comparadois", "tecnologia"],
                 }
                 for p in ("youtube", "instagram", "facebook", "tiktok")
             },
         }
-
-    video_meta = probe_video_metadata(video_file) if video_file else {}
 
     # Hash de integridade para detectar alterações futuras no pacote
     hasher = hashlib.sha256()

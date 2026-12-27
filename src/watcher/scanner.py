@@ -58,6 +58,27 @@ def scan_watch_directory(watch_dir: Path | None = None) -> dict[str, Any]:
         # Todas as redes do MESMO pacote recebem a MESMA data/horário
         slot_time = existing_slot or pick_dynamic_slot_for_package(occupied=occupied)
         platforms_meta = pkg["metadata"]["platforms"]
+        content_type = pkg["metadata"].get("content_type", "short")
+
+        # Vídeo longo (16:9 ou >65s): publica SOMENTE no YouTube (long_video)
+        if content_type == "youtube_long":
+            if "youtube" in settings.enabled_platforms and pkg.get("video_path"):
+                pmeta = platforms_meta.get("youtube")
+                if pmeta:
+                    before = len(db.get_due_publications("2999-12-31T23:59:59"))
+                    db.ensure_publication(
+                        package_id=pkg_id,
+                        platform="youtube",
+                        fmt="long_video",
+                        title=pmeta["title"],
+                        caption=pmeta["caption"],
+                        utm_url=pmeta["utm_url"],
+                        scheduled_at=slot_time,
+                    )
+                    after = len(db.get_due_publications("2999-12-31T23:59:59"))
+                    if after > before:
+                        queued_publications += 1
+            continue
 
         for platform in settings.enabled_platforms:
             pmeta = platforms_meta.get(platform)
@@ -81,8 +102,8 @@ def scan_watch_directory(watch_dir: Path | None = None) -> dict[str, Any]:
                 if after > before:
                     queued_publications += 1
 
-            # Post de imagem no Feed (Instagram e Facebook) no mesmo dia/horário do pacote
-            if pkg.get("image_path") and platform in ("instagram", "facebook"):
+            # Post de imagem no Feed (somente Facebook; no Instagram focamos apenas em Reels/vídeos)
+            if pkg.get("image_path") and platform == "facebook":
                 before = len(db.get_due_publications("2999-12-31T23:59:59"))
                 db.ensure_publication(
                     package_id=pkg_id,

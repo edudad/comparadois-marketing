@@ -209,7 +209,18 @@
               </button>
               {% endif %}
               <div>
-                <h3 class="font-bold text-white">{{ pkg.title }}</h3>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="font-bold text-white">{{ pkg.title }}</h3>
+                  {% if pkg.metadata.content_type == 'youtube_long' %}
+                  <span class="px-2 py-0.5 text-[10px] font-bold uppercase rounded-full bg-red-500/20 text-red-300 border border-red-500/40">
+                    📺 Vídeo Longo · YouTube
+                  </span>
+                  {% else %}
+                  <span class="px-2 py-0.5 text-[10px] font-semibold uppercase rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">
+                    ⚡ Curto · Multi-Redes
+                  </span>
+                  {% endif %}
+                </div>
                 <p class="text-xs text-slate-400 mt-0.5">
                   Pasta: <code>{{ pkg.slug }}</code>
                   {% if pkg.video_duration_sec %} · Vídeo: {{ pkg.video_duration_sec }}s ({{ pkg.video_width }}×{{ pkg.video_height }}){% endif %}
@@ -234,7 +245,7 @@
                     🖼️ Ver Imagem
                   </button>
                   {% endif %}
-                  {% if pkg.metadata.platforms and pkg.metadata.platforms.tiktok and pkg.metadata.platforms.tiktok.caption %}
+                  {% if pkg.metadata.content_type != 'youtube_long' and pkg.metadata.platforms and pkg.metadata.platforms.tiktok and pkg.metadata.platforms.tiktok.caption %}
                   <button
                     type="button"
                     onclick="copyCaptionById('tiktok-cap-{{ pkg.id }}', this)"
@@ -248,7 +259,7 @@
             </div>
           </div>
 
-          {% if pkg.metadata.platforms and pkg.metadata.platforms.tiktok and pkg.metadata.platforms.tiktok.caption %}
+          {% if pkg.metadata.content_type != 'youtube_long' and pkg.metadata.platforms and pkg.metadata.platforms.tiktok and pkg.metadata.platforms.tiktok.caption %}
           <details class="mb-3 rounded-lg bg-slate-900/90 border border-slate-800">
             <summary class="px-3 py-2 text-xs font-semibold text-pink-300 cursor-pointer select-none flex items-center justify-between">
               <span>📝 Descrição e Hashtags para TikTok (e outras redes) — clique para ver ou editar antes de copiar</span>

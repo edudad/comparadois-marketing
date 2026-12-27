@@ -62,21 +62,29 @@ class YouTubePublisher(BasePublisher):
                 error=f"Arquivo de vídeo não encontrado: {video_path}",
             )
 
+        fmt = pub.get("format", "shorts")
+        is_long = fmt == "long_video"
         title = (pub.get("title") or pub.get("package_title") or "Comparadois")[:100]
-        if "#shorts" not in title.lower():
+        if not is_long and "#shorts" not in title.lower():
             title = f"{title[:92]} #shorts"
         description = pub.get("caption") or ""
         tags = pub.get("metadata", {}).get("platforms", {}).get("youtube", {}).get("tags", [])
+        thumb_path = pub.get("image_path") if is_long else None
 
         if dry_run:
             fake_id = f"yt_dry_{uuid.uuid4().hex[:8]}"
+            watch_url = (
+                f"https://www.youtube.com/watch?v={fake_id}"
+                if is_long
+                else f"https://youtube.com/shorts/{fake_id}"
+            )
             return PublishResult(
                 success=True,
                 platform=self.platform_name,
                 external_id=fake_id,
-                external_url=f"https://youtube.com/shorts/{fake_id}",
+                external_url=watch_url,
                 is_dry_run=True,
-                raw={"title": title, "video": video_path, "tags": tags},
+                raw={"title": title, "video": video_path, "format": fmt, "thumbnail": thumb_path, "tags": tags},
             )
 
         if not self.is_configured():
@@ -109,11 +117,29 @@ class YouTubePublisher(BasePublisher):
                 _, response = request.next_chunk()
 
             video_id = response.get("id")
+
+            # Se for vídeo longo e houver thumbnail (1280x720), envia a capa personalizada ao YouTube
+            if is_long and video_id and thumb_path and Path(thumb_path).exists():
+                try:
+                    mime = "image/jpeg" if Path(thumb_path).suffix.lower() in (".jpg", ".jpeg") else "image/png"
+                    youtube.thumbnails().set(
+                        videoId=video_id,
+                        media_body=MediaFileUpload(thumb_path, mimetype=mime),
+                    ).execute()
+                except Exception:
+                    # Não falha a publicação do vídeo caso o canal ainda não tenha permissão de thumbnail customizada
+                    pass
+
+            watch_url = (
+                f"https://www.youtube.com/watch?v={video_id}"
+                if is_long
+                else f"https://youtube.com/shorts/{video_id}"
+            )
             return PublishResult(
                 success=True,
                 platform=self.platform_name,
                 external_id=video_id,
-                external_url=f"https://youtube.com/shorts/{video_id}",
+                external_url=watch_url,
                 raw=response,
             )
         except Exception as exc:

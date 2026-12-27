@@ -31,18 +31,70 @@ A agência roda 24/7 na nuvem (`https://marketing.comparadois.com.br`) sincroniz
 
 ---
 
-## 3. Arquivos Obrigatórios em Cada Pacote
+## 3. Modelos de Entrega Suportados (Vídeos Curtos vs Vídeos Longos)
 
-Cada subpasta `D:\Projetos\edicao\prontos_para_publicar\<slug>\` deve conter exatamente:
+A agência agora aceita **dois modelos** dentro da mesma pasta `produtos_para_publicar` no Google Drive, detectando automaticamente qual é qual:
+
+### Modelo A — Vídeo Curto Multi-Redes (YouTube Shorts + Instagram + Facebook + TikTok) *(sem alteração)*
 
 ```text
 <slug>/
-├── video_shorts_<slug>.mp4   # Vídeo vertical 9:16 (YouTube Shorts, Reels, TikTok)
-├── instagram_post.png        # Arte estática 4:5 (Feed Instagram/Facebook + Capa Reels)
+├── video_shorts_<slug>.mp4   # Vídeo vertical 9:16 (1080×1920, até 59,5s)
+├── instagram_post.png        # Arte estática 4:5 (1080×1350, centro seguro 1080×1080)
 └── publicacao_redes.md       # Metadados, link oficial e copys por rede
 ```
 
-### 3.1 Especificações do Vídeo (`*.mp4`)
+### Modelo B — Vídeo Longo Exclusivo YouTube (Horizontal 16:9) *(NOVO)*
+
+```text
+<slug>/
+├── video_longo_<slug>.mp4    # Vídeo horizontal 16:9 (1920×1080 ou 4K, > 65s)
+├── thumbnail.png             # Capa/Thumbnail YouTube 16:9 (1280×720, < 2 MB, PNG ou JPG)
+└── publicacao_redes.md       # Metadados com `- **Tipo:** youtube_long` e seção YouTube
+```
+
+- **Regra de detecção automática:** a agência identifica automaticamente como **Vídeo Longo (somente YouTube)** se o arquivo tiver `video_longo` no nome, resolução horizontal (`largura > altura`), duração `> 65s` **ou** a linha `- **Tipo:** youtube_long` no `publicacao_redes.md`.
+- **Publicação:** vídeos longos são agendados **exclusivamente no YouTube** (formato `long_video`, **sem `#shorts`** no título, link `/watch?v=...` e envio automático da `thumbnail.png` como capa personalizada).
+- **Template do `publicacao_redes.md` para Vídeo Longo:**
+  ```markdown
+  # Pacote de Publicação — <Título do Comparativo / Análise Completa>
+
+  - **Tipo:** youtube_long
+  - **Vídeo:** `video_longo_<slug>.mp4` (`1920×1080`, `<duração>`)
+  - **Thumbnail YouTube (16:9):** `thumbnail.png` (`1280×720`)
+  - **Link oficial do comparativo:** https://comparadois.com.br/<categoria>/<slug-no-site>
+
+  ---
+
+  ## 1. YouTube (Vídeo Longo)
+  **Título (até 100 caracteres, SEM #shorts):**
+  ```text
+  <Título completo otimizado para busca no YouTube (até 100 caracteres)>
+  ```
+
+  **Descrição (com capítulos/timestamps e link limpo do ComparaDois):**
+  ```text
+  <Introdução objetiva com palavras-chave do comparativo>
+
+  ⏱️ Capítulos:
+  00:00 Introdução
+  01:15 Design e Tela
+  03:00 Desempenho e Bateria
+  05:30 Câmeras / Destaques
+  07:40 Veredito e Custo-Benefício
+
+  🔗 Veja o comparativo completo e preços atualizados:
+  https://comparadois.com.br/<categoria>/<slug-no-site>
+
+  💬 Comenta qual modelo você escolheria!
+
+  #tag1 #tag2 #comparativo #custobeneficio #comparadois
+  ```
+  ```
+
+---
+
+### 3.1 Especificações do Vídeo Curto (`video_shorts_*.mp4`)
 - **Resolução e proporção:** `1080×1920` (9:16 vertical).
 - **Codec:** Vídeo `H.264 (avc1)` + Áudio `AAC 48 kHz` em container `.mp4` (evite HEVC/H.265 ou AV1 para máxima compatibilidade nas APIs da Meta e TikTok).
 - **Duração:** ideal entre **35s e 58s** (máximo absoluto **59,5s** para ser classificado como YouTube Shorts e manter alta taxa de retenção).

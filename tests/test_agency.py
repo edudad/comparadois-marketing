@@ -103,6 +103,72 @@ def test_weekly_dynamic_calendar_distribution():
     assert len(set(next_3_dates)) == 3
 
 
+def test_youtube_long_video_package(tmp_path: Path):
+    from src.publishers.youtube import YouTubePublisher
+
+    pkg_dir = tmp_path / "analise-completa-galaxy-s26-vs-iphone-17"
+    pkg_dir.mkdir()
+    (pkg_dir / "video_longo_galaxy_s26_vs_iphone17.mp4").write_bytes(b"fake-mp4")
+    (pkg_dir / "thumbnail.png").write_bytes(b"fake-png")
+    (pkg_dir / "publicacao_redes.md").write_text(
+        """# Pacote de Publicação — Galaxy S26 vs iPhone 17: Análise Completa
+
+- **Tipo:** youtube_long
+- **Vídeo:** `video_longo_galaxy_s26_vs_iphone17.mp4` (`1920×1080`, `8m15s`)
+- **Thumbnail YouTube (16:9):** `thumbnail.png` (`1280×720`)
+- **Link oficial do comparativo:** https://comparadois.com.br/celular/samsung-galaxy-s26-vs-apple-iphone-17
+
+---
+
+## 1. YouTube (Vídeo Longo)
+**Título (até 100 caracteres):**
+```text
+Galaxy S26 vs iPhone 17: Comparativo Completo de Câmera, Bateria e Preço em 2026
+```
+
+**Descrição:**
+```text
+Análise completa lado a lado no ComparaDois!
+
+00:00 Introdução
+01:20 Tela e Design
+03:10 Câmeras e Bateria
+06:00 Veredito Custo-Benefício
+
+🔗 Compare completo: https://comparadois.com.br/celular/samsung-galaxy-s26-vs-apple-iphone-17
+
+#galaxys26 #iphone17 #comparadois #tecnologia
+```
+""",
+        encoding="utf-8",
+    )
+
+    pkg = parse_content_folder(pkg_dir)
+    assert pkg is not None
+    assert pkg["metadata"]["content_type"] == "youtube_long"
+    assert pkg["image_path"] is not None and pkg["image_path"].endswith("thumbnail.png")
+    yt_meta = pkg["metadata"]["platforms"]["youtube"]
+    assert "#shorts" not in yt_meta["title"].lower()
+    assert "utm_content=long_video" in yt_meta["utm_url"]
+
+    yt_pub = YouTubePublisher()
+    res = yt_pub.publish(
+        {
+            "format": "long_video",
+            "title": yt_meta["title"],
+            "caption": yt_meta["caption"],
+            "video_path": pkg["video_path"],
+            "image_path": pkg["image_path"],
+            "metadata": pkg["metadata"],
+        },
+        dry_run=True,
+    )
+    assert res.success is True
+    assert "youtube.com/watch?v=" in (res.external_url or "")
+    assert "#shorts" not in res.raw["title"].lower()
+    assert res.raw["thumbnail"] == pkg["image_path"]
+
+
 def test_dashboard_api():
     from src.config import settings
     from src.dashboard.app import app
@@ -116,3 +182,24 @@ def test_dashboard_api():
         assert "credentials" in body
         login_html = client.get("/login")
         assert login_html.status_code in (200, 303)
+
+
+def test_instagram_skips_feed_image(tmp_path: Path, monkeypatch):
+    from src.watcher import scanner
+
+    pkg_dir = tmp_path / "produto-a-vs-produto-b"
+    pkg_dir.mkdir()
+    (pkg_dir / "video.mp4").write_bytes(b"fake-mp4")
+    (pkg_dir / "capa.png").write_bytes(b"fake-png")
+
+    isolated_db = Database(tmp_path / "agency.db")
+    monkeypatch.setattr(scanner, "db", isolated_db)
+    monkeypatch.setattr("src.scheduler.calendar.db", isolated_db)
+
+    res = scanner.scan_watch_directory(tmp_path)
+    assert res["new_packages"] == 1
+    pkgs = isolated_db.list_packages()
+    ig_formats = {p["format"] for p in pkgs[0]["publications"] if p["platform"] == "instagram"}
+    fb_formats = {p["format"] for p in pkgs[0]["publications"] if p["platform"] == "facebook"}
+    assert ig_formats == {"reels"}
+    assert fb_formats == {"reels", "feed_image"}
