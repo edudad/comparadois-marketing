@@ -13,6 +13,13 @@ from src.database import db
 # se houver >7 conteúdos na semana, o 2º vai no almoço (12:00) e o 3º à noite (20:30).
 DEFAULT_PRIORITY_SLOTS = ["18:30", "12:00", "20:30"]
 
+# Dias e horário padrão para Vídeos Longos do YouTube (0=Seg .. 6=Dom):
+# 1º vídeo da semana: Quarta-feira (2) às 19:00
+# 2º vídeo da semana (quando as próximas 4 semanas já têm 1/semana): Domingo (6) às 19:00
+LONG_VIDEO_WEEKDAYS = [2, 6]
+LONG_VIDEO_HOUR_MIN = "19:00"
+LONG_VIDEO_WINDOW_WEEKS = 4
+
 
 def _get_now() -> datetime:
     try:
@@ -43,11 +50,17 @@ def _parse_slot_dt(day: date, slot_hhmm: str, tz) -> datetime | None:
         return None
 
 
-def get_occupied_package_slots(exclude_package_id: int | None = None) -> dict[date, set[str]]:
+def get_occupied_package_slots(
+    exclude_package_id: int | None = None,
+    content_type: str | None = None,
+) -> dict[date, set[str]]:
     """Mapa de {data: {slot_HH:MM, ...}} já ocupados por pacotes agendados ou publicados."""
     occupied: dict[date, set[str]] = defaultdict(set)
     for pkg in db.list_packages():
         if exclude_package_id is not None and pkg["id"] == exclude_package_id:
+            continue
+        pkg_type = pkg.get("metadata", {}).get("content_type", "short")
+        if content_type is not None and pkg_type != content_type:
             continue
         for pub in pkg["publications"]:
             if pub["status"] not in ("scheduled", "pending", "published"):
@@ -61,6 +74,71 @@ def get_occupied_package_slots(exclude_package_id: int | None = None) -> dict[da
             except ValueError:
                 continue
     return occupied
+
+
+def _week_key(d: date) -> date:
+    """Retorna a segunda-feira (início da semana ISO) da data informada."""
+    return d - timedelta(days=d.weekday())
+
+
+def pick_dynamic_slot_for_long_video(
+    occupied: dict[date, set[str]] | None = None,
+    now: datetime | None = None,
+    window_weeks: int = LONG_VIDEO_WINDOW_WEEKS,
+) -> str:
+    """
+    Agenda vídeos longos do YouTube com cadência própria:
+    - Fase 1 (1× por semana): preenche primeiro 1 vídeo por semana nas próximas 4 semanas
+      (preferencialmente Quarta às 19:00; se já passou nesta semana, usa Domingo às 19:00).
+    - Fase 2 (2× por semana): somente quando todas as próximas 4 semanas já tiverem 1 vídeo
+      programado, distribui os próximos como 2º vídeo da semana (Quarta + Domingo às 19:00).
+    - Quando as 4 semanas atingirem 2×/semana (8 vídeos), avança para o próximo bloco de 4 semanas.
+    """
+    ref_now = now or _get_now()
+    tz = ref_now.tzinfo
+    cutoff = ref_now + timedelta(minutes=5)
+    occ = occupied if occupied is not None else get_occupied_package_slots(content_type="youtube_long")
+
+    # Conta quantos vídeos longos já existem por semana (chave = segunda-feira da semana)
+    def count_in_week(monday: date) -> int:
+        total = 0
+        for offset in range(7):
+            d = monday + timedelta(days=offset)
+            total += len(occ.get(d, set()))
+        return total
+
+    base_monday = _week_key(ref_now.date())
+    # Se todos os slots desta semana já passaram, começa da semana seguinte
+    this_week_has_future = any(
+        (_parse_slot_dt(base_monday + timedelta(days=wd), LONG_VIDEO_HOUR_MIN, tz) or ref_now) > cutoff
+        for wd in LONG_VIDEO_WEEKDAYS
+    )
+    if not this_week_has_future:
+        base_monday = base_monday + timedelta(days=7)
+
+    # Percorre blocos de 4 semanas (até 12 blocos = 48 semanas à frente)
+    for block_idx in range(0, 12):
+        block_mondays = [
+            base_monday + timedelta(weeks=block_idx * window_weeks + w)
+            for w in range(window_weeks)
+        ]
+
+        # Nível 1: 1 vídeo por semana nas 4 semanas; Nível 2: 2 vídeos por semana nas 4 semanas
+        for max_per_week in (1, 2):
+            for monday in block_mondays:
+                if count_in_week(monday) >= max_per_week:
+                    continue
+                for wd in LONG_VIDEO_WEEKDAYS:
+                    day = monday + timedelta(days=wd)
+                    if LONG_VIDEO_HOUR_MIN in occ.get(day, set()):
+                        continue
+                    candidate = _parse_slot_dt(day, LONG_VIDEO_HOUR_MIN, tz)
+                    if candidate and candidate > cutoff:
+                        occ.setdefault(day, set()).add(LONG_VIDEO_HOUR_MIN)
+                        return candidate.replace(tzinfo=None).isoformat(timespec="seconds")
+
+    fallback = (ref_now + timedelta(days=1)).replace(hour=19, minute=0, second=0, microsecond=0, tzinfo=None)
+    return fallback.isoformat(timespec="seconds")
 
 
 def pick_dynamic_slot_for_package(
@@ -117,32 +195,50 @@ def rebalance_schedule(now: datetime | None = None) -> dict[str, Any]:
     ref_now = now or _get_now()
     pkgs = db.list_packages()
 
-    # Começa ocupando apenas o que já foi publicado (hoje ou futuro) para não duplicar no mesmo dia
-    occupied: dict[date, set[str]] = defaultdict(set)
-    pending_pkgs: list[dict[str, Any]] = []
+    # Separa ocupação e fila entre vídeos curtos (diário) e vídeos longos (1x/sem -> 2x/sem)
+    occupied_short: dict[date, set[str]] = defaultdict(set)
+    occupied_long: dict[date, set[str]] = defaultdict(set)
+    pending_short: list[dict[str, Any]] = []
+    pending_long: list[dict[str, Any]] = []
 
     for pkg in sorted(pkgs, key=lambda p: p["discovered_at"]):
+        is_long = pkg.get("metadata", {}).get("content_type") == "youtube_long"
         has_schedulable = any(pub["status"] in ("scheduled", "pending") for pub in pkg["publications"])
         if not has_schedulable:
-            # Registra data de pacotes já publicados recentemente para evitar sobreposição no mesmo dia
+            target_occ = occupied_long if is_long else occupied_short
             for pub in pkg["publications"]:
                 if pub["status"] == "published" and pub.get("published_at"):
                     try:
                         dt = datetime.fromisoformat(pub["published_at"])
-                        if dt.date() >= ref_now.date():
-                            occupied[dt.date()].add(dt.strftime("%H:%M"))
+                        if dt.date() >= _week_key(ref_now.date()):
+                            target_occ[dt.date()].add(dt.strftime("%H:%M"))
                     except ValueError:
                         pass
             continue
-        pending_pkgs.append(pkg)
+        if is_long:
+            pending_long.append(pkg)
+        else:
+            pending_short.append(pkg)
 
     rebalanced_packages = 0
     updated_publications = 0
     assignments: list[dict[str, str]] = []
 
     with db.connect() as conn:
-        for pkg in pending_pkgs:
-            chosen_iso = pick_dynamic_slot_for_package(occupied=occupied, now=ref_now)
+        for pkg in pending_short:
+            chosen_iso = pick_dynamic_slot_for_package(occupied=occupied_short, now=ref_now)
+            rebalanced_packages += 1
+            assignments.append({"slug": pkg["slug"], "title": pkg["title"], "scheduled_at": chosen_iso})
+            for pub in pkg["publications"]:
+                if pub["status"] in ("scheduled", "pending"):
+                    conn.execute(
+                        "UPDATE publications SET status = 'scheduled', scheduled_at = ?, updated_at = ? WHERE id = ?",
+                        (chosen_iso, ref_now.replace(tzinfo=None).isoformat(timespec="seconds"), pub["id"]),
+                    )
+                    updated_publications += 1
+
+        for pkg in pending_long:
+            chosen_iso = pick_dynamic_slot_for_long_video(occupied=occupied_long, now=ref_now)
             rebalanced_packages += 1
             assignments.append({"slug": pkg["slug"], "title": pkg["title"], "scheduled_at": chosen_iso})
             for pub in pkg["publications"]:

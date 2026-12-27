@@ -10,7 +10,11 @@ from watchdog.observers import Observer
 
 from src.config import settings
 from src.database import db
-from src.scheduler.calendar import get_occupied_package_slots, pick_dynamic_slot_for_package
+from src.scheduler.calendar import (
+    get_occupied_package_slots,
+    pick_dynamic_slot_for_long_video,
+    pick_dynamic_slot_for_package,
+)
 from src.watcher.parser import parse_content_folder
 
 
@@ -30,7 +34,8 @@ def scan_watch_directory(watch_dir: Path | None = None) -> dict[str, Any]:
     new_packages = 0
     queued_publications = 0
 
-    occupied = get_occupied_package_slots()
+    occupied_short = get_occupied_package_slots(content_type="short")
+    occupied_long = get_occupied_package_slots(content_type="youtube_long")
     folders = sorted([p for p in target.iterdir() if p.is_dir() and not p.name.startswith(".")])
     for folder in folders:
         pkg = parse_content_folder(folder)
@@ -56,12 +61,12 @@ def scan_watch_directory(watch_dir: Path | None = None) -> dict[str, Any]:
                     break
 
         # Todas as redes do MESMO pacote recebem a MESMA data/horário
-        slot_time = existing_slot or pick_dynamic_slot_for_package(occupied=occupied)
         platforms_meta = pkg["metadata"]["platforms"]
         content_type = pkg["metadata"].get("content_type", "short")
 
-        # Vídeo longo (16:9 ou >65s): publica SOMENTE no YouTube (long_video)
+        # Vídeo longo (16:9 ou >65s): publica SOMENTE no YouTube (1x/sem nas próximas 4 sem; depois 2x/sem)
         if content_type == "youtube_long":
+            slot_time = existing_slot or pick_dynamic_slot_for_long_video(occupied=occupied_long)
             if "youtube" in settings.enabled_platforms and pkg.get("video_path"):
                 pmeta = platforms_meta.get("youtube")
                 if pmeta:
@@ -79,6 +84,8 @@ def scan_watch_directory(watch_dir: Path | None = None) -> dict[str, Any]:
                     if after > before:
                         queued_publications += 1
             continue
+
+        slot_time = existing_slot or pick_dynamic_slot_for_package(occupied=occupied_short)
 
         for platform in settings.enabled_platforms:
             pmeta = platforms_meta.get(platform)

@@ -103,6 +103,31 @@ def test_weekly_dynamic_calendar_distribution():
     assert len(set(next_3_dates)) == 3
 
 
+def test_long_video_weekly_1x_then_2x_after_4_weeks():
+    from collections import defaultdict
+    from datetime import datetime
+    from src.scheduler.calendar import _week_key, pick_dynamic_slot_for_long_video
+
+    ref_now = datetime(2026, 12, 28, 9, 0, 0)  # Segunda-feira 09:00
+    occupied = defaultdict(set)
+    picks = [pick_dynamic_slot_for_long_video(occupied=occupied, now=ref_now) for _ in range(9)]
+    dts = [datetime.fromisoformat(p) for p in picks]
+
+    # Vídeos 1..4: 1 por semana nas próximas 4 semanas (todas Quarta-feira às 19:00)
+    first_4_weeks = [_week_key(dt.date()) for dt in dts[:4]]
+    assert len(set(first_4_weeks)) == 4
+    assert all(dt.weekday() == 2 and dt.strftime("%H:%M") == "19:00" for dt in dts[:4])
+
+    # Vídeos 5..8: como as próximas 4 semanas já têm 1 vídeo, passa para 2x/semana (Domingo às 19:00)
+    next_4_weeks = [_week_key(dt.date()) for dt in dts[4:8]]
+    assert set(next_4_weeks) == set(first_4_weeks)
+    assert all(dt.weekday() == 6 and dt.strftime("%H:%M") == "19:00" for dt in dts[4:8])
+
+    # Vídeo 9: avança para a 5ª semana (próximo bloco de 4 semanas)
+    assert _week_key(dts[8].date()) not in set(first_4_weeks)
+    assert dts[8].weekday() == 2
+
+
 def test_youtube_long_video_package(tmp_path: Path):
     from src.publishers.youtube import YouTubePublisher
 
